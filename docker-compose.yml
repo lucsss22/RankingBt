@@ -1,0 +1,70 @@
+services:
+  app:
+    build: .
+    container_name: bt-app
+    networks:
+      interna:
+        ipv4_address: 172.28.0.10
+    volumes:
+      - dados:/dados
+      - ./demo:/demo:ro
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:1.27-alpine
+    container_name: bt-proxy
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      interna:
+        ipv4_address: 172.28.0.20
+      externa:
+        ipv4_address: 172.29.0.20
+    volumes:
+      - ./infra/nginx:/etc/nginx/conf.d:ro
+      - ./infra/certs:/etc/nginx/tls:ro
+    restart: unless-stopped
+
+  atacante:
+    build:
+      context: .
+      dockerfile: Dockerfile.atacante
+    container_name: bt-atacante
+    networks:
+      externa:
+        ipv4_address: 172.29.0.40
+    volumes:
+      - ./demo:/demo:ro
+
+  defesa:
+    build:
+      context: .
+      dockerfile: Dockerfile.defesa
+    container_name: bt-defesa
+    depends_on:
+      - proxy
+    network_mode: "service:proxy"
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - dados:/dados:ro
+    restart: unless-stopped
+
+
+networks:
+  interna:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+  externa:
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24
+
+volumes:
+  dados:
